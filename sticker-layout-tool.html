@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sticker Layout Tool</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #1a1a1f;
+    --surface: #25252d;
+    --surface2: #2e2e38;
+    --border: #3a3a48;
+    --accent: #7c6ff7;
+    --accent2: #a594f9;
+    --text: #e8e8f0;
+    --text2: #9999b0;
+    --danger: #f07070;
+    --success: #5dd4a0;
+    --snap: #7c6ff7;
+    --paper: #ffffff;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 13px;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* TOOLBAR */
+  #toolbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 8px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+
+  .tool-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px;
+    border-right: 1px solid var(--border);
+  }
+  .tool-group:last-child { border-right: none; }
+
+  .tool-label {
+    color: var(--text2);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-right: 2px;
+  }
+
+  button {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 5px 11px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    transition: background 0.12s, border-color 0.12s;
+    white-space: nowrap;
+  }
+  button:hover { background: #3a3a48; border-color: #5a5a70; }
+  button.active, button:active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { border-color: var(--danger); color: var(--danger); }
+  button.danger:hover { background: var(--danger); color: #fff; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent2); border-color: var(--accent2); }
+
+  .icon { font-size: 15px; line-height: 1; }
+
+  input[type=range] {
+    width: 80px; accent-color: var(--accent); cursor: pointer;
+  }
+  input[type=number] {
+    width: 54px; background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); padding: 4px 6px; border-radius: 5px; font-size: 12px;
+    text-align: center;
+  }
+
+  .val-label {
+    color: var(--text2); font-size: 11px; min-width: 28px;
+  }
+
+  /* MAIN LAYOUT */
+  #main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* SIDEBAR */
+  #sidebar {
+    width: 200px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+
+  #sidebar h3 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--text2);
+    padding: 10px 12px 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  #layer-list { flex: 1; overflow-y: auto; }
+
+  .layer-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-bottom: 1px solid #1f1f28;
+    cursor: pointer;
+    transition: background 0.1s;
+  }
+  .layer-item:hover { background: var(--surface2); }
+  .layer-item.selected { background: #32304a; border-left: 2px solid var(--accent); }
+
+  .layer-thumb {
+    width: 32px; height: 32px; border-radius: 4px;
+    background: var(--surface2);
+    object-fit: contain; flex-shrink: 0;
+    border: 1px solid var(--border);
+  }
+
+  .layer-info { flex: 1; min-width: 0; }
+  .layer-name { font-size: 11px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .layer-size { font-size: 10px; color: var(--text2); }
+
+  .layer-del {
+    background: none; border: none; color: var(--text2);
+    padding: 2px 4px; cursor: pointer; border-radius: 3px;
+    font-size: 13px; line-height: 1;
+  }
+  .layer-del:hover { color: var(--danger); background: none; }
+
+  /* PROPERTIES PANEL */
+  #props {
+    border-top: 1px solid var(--border);
+    padding: 10px 12px;
+    display: none;
+  }
+  #props.visible { display: block; }
+  #props h3 { margin-bottom: 8px; }
+
+  .prop-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 7px;
+    gap: 6px;
+  }
+  .prop-row label { font-size: 11px; color: var(--text2); flex-shrink: 0; }
+  .prop-row input[type=number] { width: 62px; }
+
+  /* CANVAS AREA */
+  #canvas-wrap {
+    flex: 1;
+    overflow: auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 24px;
+    background: var(--bg);
+    position: relative;
+  }
+
+  #canvas-outer {
+    position: relative;
+    flex-shrink: 0;
+    transform-origin: top center;
+  }
+
+  #a4-paper {
+    width: var(--pw);
+    height: var(--ph);
+    background: white;
+    position: relative;
+    overflow: hidden;
+    cursor: default;
+    box-shadow: 0 4px 40px #00000060;
+  }
+
+  /* SNAP LINES */
+  .snap-line {
+    position: absolute;
+    background: var(--snap);
+    opacity: 0.7;
+    pointer-events: none;
+    z-index: 1000;
+  }
+  .snap-line.h { height: 1px; left: 0; right: 0; }
+  .snap-line.v { width: 1px; top: 0; bottom: 0; }
+
+  /* STICKER ELEMENTS */
+  .sticker {
+    position: absolute;
+    cursor: move;
+    transform-origin: center center;
+    touch-action: none;
+  }
+  .sticker img {
+    width: 100%; height: 100%;
+    object-fit: contain;
+    display: block;
+    pointer-events: none;
+    -webkit-user-drag: none;
+  }
+
+  .sticker.selected .sticker-border {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .sticker-border { width: 100%; height: 100%; position: relative; }
+
+  /* HANDLES */
+  .handle {
+    position: absolute;
+    width: 10px; height: 10px;
+    background: white;
+    border: 2px solid var(--accent);
+    border-radius: 2px;
+    z-index: 10;
+    cursor: pointer;
+  }
+  .handle.nw { top: -6px; left: -6px; cursor: nw-resize; }
+  .handle.ne { top: -6px; right: -6px; cursor: ne-resize; }
+  .handle.sw { bottom: -6px; left: -6px; cursor: sw-resize; }
+  .handle.se { bottom: -6px; right: -6px; cursor: se-resize; }
+  .handle.n  { top: -6px; left: 50%; transform: translateX(-50%); cursor: n-resize; }
+  .handle.s  { bottom: -6px; left: 50%; transform: translateX(-50%); cursor: s-resize; }
+  .handle.e  { right: -6px; top: 50%; transform: translateY(-50%); cursor: e-resize; }
+  .handle.w  { left: -6px; top: 50%; transform: translateY(-50%); cursor: w-resize; }
+  .handle.rot {
+    top: -28px; left: 50%; transform: translateX(-50%);
+    background: var(--accent); border-color: white;
+    border-radius: 50%;
+    cursor: grab;
+    width: 12px; height: 12px;
+  }
+  .rot-line {
+    position: absolute;
+    top: -22px; left: 50%;
+    width: 1px; height: 18px;
+    background: var(--accent);
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  /* OVERLAP FLASH */
+  .sticker.overlapping .sticker-border {
+    outline: 2px solid var(--danger) !important;
+  }
+
+  /* ZOOM DISPLAY */
+  #zoom-display {
+    position: fixed;
+    bottom: 14px;
+    right: 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text2);
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 20px;
+  }
+
+  /* DROP ZONE HINT */
+  #drop-hint {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    color: #ccccdd;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  #drop-hint .big { font-size: 36px; margin-bottom: 8px; }
+  #drop-hint p { font-size: 13px; color: #9999b0; }
+
+  #a4-paper.drag-over { outline: 2px dashed var(--accent); }
+
+  /* STATUS BAR */
+  #statusbar {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 4px 16px;
+    display: flex;
+    gap: 20px;
+    font-size: 11px;
+    color: var(--text2);
+    flex-shrink: 0;
+  }
+
+  #overlap-warn {
+    color: var(--danger);
+    display: none;
+  }
+  #overlap-warn.visible { display: inline; }
+
+  /* HIDDEN FILE INPUT */
+  #file-input { display: none; }
+
+  /* GRID */
+  #grid-overlay {
+    position: absolute; inset: 0; pointer-events: none; z-index: 1;
+    opacity: 0; transition: opacity 0.2s;
+  }
+  #grid-overlay.visible { opacity: 1; }
+</style>
+</head>
+<body>
+
+<!-- TOOLBAR -->
+<div id="toolbar">
+  <div class="tool-group">
+    <span class="tool-label">File</span>
+    <button onclick="document.getElementById('file-input').click()" class="primary">
+      <span class="icon">+</span> Add Images
+    </button>
+    <input type="file" id="file-input" multiple accept="image/*">
+    <button onclick="exportPDF()" class="primary">
+      <span class="icon">⬇</span> Export PDF
+    </button>
+  </div>
+
+  <div class="tool-group">
+    <span class="tool-label">View</span>
+    <button onclick="zoomIn()">＋</button>
+    <button onclick="zoomOut()">－</button>
+    <button onclick="zoomFit()">Fit</button>
+    <button id="grid-btn" onclick="toggleGrid()">Grid</button>
+  </div>
+
+  <div class="tool-group">
+    <span class="tool-label">Snap</span>
+    <button id="snap-btn" class="active" onclick="toggleSnap()">✦ Snap On</button>
+    <label class="tool-label" style="margin-left:4px">Dist:</label>
+    <input type="range" id="snap-dist" min="2" max="30" value="10" oninput="snapDist=+this.value; document.getElementById('snap-val').textContent=this.value+'px'">
+    <span class="val-label" id="snap-val">10px</span>
+  </div>
+
+  <div class="tool-group">
+    <span class="tool-label">Arrange</span>
+    <button onclick="bringForward()">↑ Forward</button>
+    <button onclick="sendBackward()">↓ Back</button>
+    <button onclick="distributeH()">⇔ Distrib H</button>
+    <button onclick="distributeV()">⇕ Distrib V</button>
+  </div>
+
+  <div class="tool-group">
+    <span class="tool-label">Edit</span>
+    <button onclick="duplicateSelected()">⧉ Duplicate</button>
+    <button onclick="deleteSelected()" class="danger">✕ Delete</button>
+    <button onclick="clearAll()" class="danger">Clear All</button>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div id="main">
+
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+    <h3>Layers</h3>
+    <div id="layer-list"></div>
+    <div id="props">
+      <h3>Properties</h3>
+      <div class="prop-row">
+        <label>X (mm)</label>
+        <input type="number" id="prop-x" onchange="applyProp('x', this.value)">
+      </div>
+      <div class="prop-row">
+        <label>Y (mm)</label>
+        <input type="number" id="prop-y" onchange="applyProp('y', this.value)">
+      </div>
+      <div class="prop-row">
+        <label>W (mm)</label>
+        <input type="number" id="prop-w" min="5" onchange="applyProp('w', this.value)">
+      </div>
+      <div class="prop-row">
+        <label>H (mm)</label>
+        <input type="number" id="prop-h" min="5" onchange="applyProp('h', this.value)">
+      </div>
+      <div class="prop-row">
+        <label>Rotation</label>
+        <input type="number" id="prop-r" min="-360" max="360" onchange="applyProp('r', this.value)">
+      </div>
+      <div class="prop-row" style="margin-top:8px">
+        <label style="font-size:10px;color:var(--text2)">Lock aspect</label>
+        <input type="checkbox" id="lock-aspect" checked>
+      </div>
+    </div>
+  </div>
+
+  <!-- CANVAS -->
+  <div id="canvas-wrap">
+    <div id="canvas-outer">
+      <div id="a4-paper">
+        <svg id="grid-overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- STATUS BAR -->
+<div id="statusbar">
+  <span id="status-sel">No selection</span>
+  <span id="overlap-warn">⚠ Stickers overlapping!</span>
+  <span id="status-count">0 stickers</span>
+</div>
+
+<div id="zoom-display">100%</div>
+
+<script>
+// ─── CONSTANTS ────────────────────────────────────────────────────────────────
+const A4_MM_W = 210, A4_MM_H = 297;
+const DPI_SCREEN = 96;
+const MM_TO_PX = DPI_SCREEN / 25.4;  // ~3.78 px/mm
+
+let PW = Math.round(A4_MM_W * MM_TO_PX); // paper width px
+let PH = Math.round(A4_MM_H * MM_TO_PX); // paper height px
+
+// ─── STATE ────────────────────────────────────────────────────────────────────
+let stickers = [];         // { id, el, img, x, y, w, h, rot, zIndex, name, src }
+let selected = null;
+let snapEnabled = true;
+let snapDist = 10;
+let showGrid = false;
+let zoom = 1.0;
+let nextId = 1;
+let dragState = null;      // active drag/resize/rotate state
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+const paper = document.getElementById('a4-paper');
+const canvasOuter = document.getElementById('canvas-outer');
+paper.style.width = PW + 'px';
+paper.style.height = PH + 'px';
+canvasOuter.style.width = PW + 'px';
+canvasOuter.style.height = PH + 'px';
+
+// Drop hint
+const dropHint = document.createElement('div');
+dropHint.id = 'drop-hint';
+dropHint.innerHTML = `<div class="big">🖼</div><p>Drop images here or click <strong>Add Images</strong></p>`;
+paper.appendChild(dropHint);
+
+// ─── ZOOM ─────────────────────────────────────────────────────────────────────
+function setZoom(z) {
+  zoom = Math.max(0.2, Math.min(3, z));
+  canvasOuter.style.transform = `scale(${zoom})`;
+  canvasOuter.style.marginBottom = (PH * (zoom - 1)) + 'px';
+  canvasOuter.style.marginRight = (PW * (zoom - 1)) + 'px';
+  document.getElementById('zoom-display').textContent = Math.round(zoom * 100) + '%';
+}
+function zoomIn()  { setZoom(zoom * 1.2); }
+function zoomOut() { setZoom(zoom / 1.2); }
+function zoomFit() {
+  const wrap = document.getElementById('canvas-wrap');
+  const zx = (wrap.clientWidth - 48) / PW;
+  const zy = (wrap.clientHeight - 48) / PH;
+  setZoom(Math.min(zx, zy));
+}
+
+setTimeout(zoomFit, 60);
+
+// ─── GRID ─────────────────────────────────────────────────────────────────────
+function buildGrid() {
+  const svg = document.getElementById('grid-overlay');
+  svg.setAttribute('viewBox', `0 0 ${PW} ${PH}`);
+  svg.setAttribute('width', PW);
+  svg.setAttribute('height', PH);
+  let html = '';
+  const gridMM = 5;
+  const step = gridMM * MM_TO_PX;
+  for (let x = step; x < PW; x += step) {
+    const major = Math.round(x / MM_TO_PX) % 10 === 0;
+    html += `<line x1="${x}" y1="0" x2="${x}" y2="${PH}" stroke="${major ? '#0000ff22' : '#0000ff11'}" stroke-width="${major ? 0.8 : 0.4}"/>`;
+  }
+  for (let y = step; y < PH; y += step) {
+    const major = Math.round(y / MM_TO_PX) % 10 === 0;
+    html += `<line x1="0" y1="${y}" x2="${PW}" y2="${y}" stroke="${major ? '#0000ff22' : '#0000ff11'}" stroke-width="${major ? 0.8 : 0.4}"/>`;
+  }
+  svg.innerHTML = html;
+}
+buildGrid();
+
+function toggleGrid() {
+  showGrid = !showGrid;
+  document.getElementById('grid-overlay').classList.toggle('visible', showGrid);
+  document.getElementById('grid-btn').classList.toggle('active', showGrid);
+}
+
+// ─── SNAP ─────────────────────────────────────────────────────────────────────
+function toggleSnap() {
+  snapEnabled = !snapEnabled;
+  const btn = document.getElementById('snap-btn');
+  btn.textContent = snapEnabled ? '✦ Snap On' : '○ Snap Off';
+  btn.classList.toggle('active', snapEnabled);
+  clearSnapLines();
+}
+
+let snapLines = [];
+function clearSnapLines() {
+  snapLines.forEach(l => l.remove());
+  snapLines = [];
+}
+
+function drawSnapLine(axis, pos) {
+  const l = document.createElement('div');
+  l.className = `snap-line ${axis}`;
+  if (axis === 'h') l.style.top = pos + 'px';
+  else l.style.left = pos + 'px';
+  paper.appendChild(l);
+  snapLines.push(l);
+}
+
+// Returns snapped {x, y} for a rect being dragged
+function snapRect(x, y, w, h, excludeId) {
+  if (!snapEnabled) return { x, y, lines: [] };
+  const SD = snapDist;
+  let sx = x, sy = y;
+  let lines = [];
+
+  // Candidate lines: edges of other stickers + paper edges
+  let vLines = [0, PW]; // paper left, right
+  let hLines = [0, PH]; // paper top, bottom
+  vLines.push(PW / 2, PH / 2); // center lines? no, just vert/horiz centers
+  hLines.push(PH / 2);
+  vLines.push(PW / 2);
+
+  stickers.forEach(s => {
+    if (s.id === excludeId) return;
+    vLines.push(s.x, s.x + s.w, s.x + s.w / 2);
+    hLines.push(s.y, s.y + s.h, s.y + s.h / 2);
+  });
+
+  // Snap x (left edge)
+  let bestDx = SD + 1, bestVLine = null;
+  for (const v of vLines) {
+    // left edge snap to v
+    const d = Math.abs(x - v);
+    if (d < bestDx) { bestDx = d; sx = v; bestVLine = v; }
+    // right edge snap to v
+    const dr = Math.abs((x + w) - v);
+    if (dr < bestDx) { bestDx = dr; sx = v - w; bestVLine = v; }
+    // center snap to v
+    const dc = Math.abs((x + w / 2) - v);
+    if (dc < bestDx) { bestDx = dc; sx = v - w / 2; bestVLine = v; }
+  }
+  if (bestVLine !== null && bestDx <= SD) lines.push({ axis: 'v', pos: bestVLine });
+
+  // Snap y (top edge)
+  let bestDy = SD + 1, bestHLine = null;
+  for (const h of hLines) {
+    const d = Math.abs(y - h);
+    if (d < bestDy) { bestDy = d; sy = h; bestHLine = h; }
+    const db = Math.abs((y + hh_) - h);
+    if (db < bestDy) { bestDy = db; sy = h - hh_; bestHLine = h; }
+    const dc = Math.abs((y + hh_ / 2) - h);
+    if (dc < bestDy) { bestDy = dc; sy = h - hh_ / 2; bestHLine = h; }
+  }
+
+  function hh_() {}
+  // fix: use h param
+  let bestDy2 = SD + 1, bestHLine2 = null, sy2 = y;
+  for (const hl of hLines) {
+    const d = Math.abs(y - hl);
+    if (d < bestDy2) { bestDy2 = d; sy2 = hl; bestHLine2 = hl; }
+    const db = Math.abs((y + h) - hl);
+    if (db < bestDy2) { bestDy2 = db; sy2 = hl - h; bestHLine2 = hl; }
+    const dc = Math.abs((y + h / 2) - hl);
+    if (dc < bestDy2) { bestDy2 = dc; sy2 = hl - h / 2; bestHLine2 = hl; }
+  }
+  if (bestHLine2 !== null && bestDy2 <= SD) lines.push({ axis: 'h', pos: bestHLine2 });
+
+  return { x: sx, y: sy2, lines };
+}
+
+// ─── OVERLAP DETECTION ────────────────────────────────────────────────────────
+function rectsOverlap(a, b) {
+  if (a.id === b.id) return false;
+  // Simple AABB (ignoring rotation for speed; good enough for stickers)
+  return !(a.x + a.w <= b.x || b.x + b.w <= a.x ||
+           a.y + a.h <= b.y || b.y + b.h <= a.y);
+}
+
+function checkAllOverlaps() {
+  let anyOverlap = false;
+  stickers.forEach(s => {
+    const over = stickers.some(o => o.id !== s.id && rectsOverlap(s, o));
+    s.el.classList.toggle('overlapping', over);
+    if (over) anyOverlap = true;
+  });
+  const warn = document.getElementById('overlap-warn');
+  warn.classList.toggle('visible', anyOverlap);
+}
+
+// ─── CREATE STICKER ───────────────────────────────────────────────────────────
+function addStickerFromSrc(src, name, naturalW, naturalH) {
+  const maxDim = 80 * MM_TO_PX; // default max 80mm
+  let w = naturalW, h = naturalH;
+  if (w > maxDim || h > maxDim) {
+    const ratio = Math.min(maxDim / w, maxDim / h);
+    w *= ratio; h *= ratio;
+  }
+
+  // Find a free spot
+  let x = 10 * MM_TO_PX, y = 10 * MM_TO_PX;
+  // Simple cascade
+  const offset = (stickers.length % 8) * 12 * MM_TO_PX;
+  x += offset % (PW - w - 20 * MM_TO_PX);
+  y += Math.floor(offset / (PW - w - 20 * MM_TO_PX)) * 12 * MM_TO_PX;
+  x = Math.min(x, PW - w - 5 * MM_TO_PX);
+  y = Math.min(y, PH - h - 5 * MM_TO_PX);
+
+  const id = nextId++;
+  const zIndex = stickers.length + 1;
+
+  const el = document.createElement('div');
+  el.className = 'sticker';
+  el.dataset.id = id;
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+  el.style.width = w + 'px';
+  el.style.height = h + 'px';
+  el.style.zIndex = zIndex;
+
+  const border = document.createElement('div');
+  border.className = 'sticker-border';
+
+  const img = document.createElement('img');
+  img.src = src;
+  img.draggable = false;
+  border.appendChild(img);
+  el.appendChild(border);
+  paper.appendChild(el);
+
+  const s = { id, el, x, y, w, h, rot: 0, zIndex, name, src };
+  stickers.push(s);
+
+  attachStickerEvents(s);
+  selectSticker(s);
+  updateDropHint();
+  updateLayerList();
+  checkAllOverlaps();
+  updateStatus();
+}
+
+function updateDropHint() {
+  dropHint.style.display = stickers.length > 0 ? 'none' : 'block';
+}
+
+// ─── HANDLES ─────────────────────────────────────────────────────────────────
+function addHandles(s) {
+  // Remove old
+  s.el.querySelectorAll('.handle, .rot-line').forEach(h => h.remove());
+
+  const dirs = ['nw','n','ne','e','se','s','sw','w','rot'];
+  dirs.forEach(d => {
+    const h = document.createElement('div');
+    h.className = `handle ${d}`;
+    h.dataset.dir = d;
+    s.el.querySelector('.sticker-border').appendChild(h);
+  });
+  const rotLine = document.createElement('div');
+  rotLine.className = 'rot-line';
+  s.el.querySelector('.sticker-border').appendChild(rotLine);
+}
+
+function removeHandles(s) {
+  s.el.querySelectorAll('.handle, .rot-line').forEach(h => h.remove());
+}
+
+// ─── SELECT ───────────────────────────────────────────────────────────────────
+function selectSticker(s) {
+  if (selected && selected !== s) {
+    selected.el.classList.remove('selected');
+    removeHandles(selected);
+  }
+  selected = s;
+  if (s) {
+    s.el.classList.add('selected');
+    s.el.style.zIndex = Math.max(...stickers.map(x => x.zIndex)) + 1;
+    addHandles(s);
+    updateProps();
+    document.getElementById('props').classList.add('visible');
+  } else {
+    document.getElementById('props').classList.remove('visible');
+  }
+  updateStatus();
+}
+
+function deselectAll() {
+  if (selected) {
+    selected.el.classList.remove('selected');
+    removeHandles(selected);
+    selected = null;
+  }
+  document.getElementById('props').classList.remove('visible');
+  updateStatus();
+}
+
+// ─── APPLY TRANSFORM ──────────────────────────────────────────────────────────
+function applyTransform(s) {
+  s.el.style.left = s.x + 'px';
+  s.el.style.top = s.y + 'px';
+  s.el.style.width = s.w + 'px';
+  s.el.style.height = s.h + 'px';
+  s.el.style.transform = `rotate(${s.rot}deg)`;
+  checkAllOverlaps();
+  updateProps();
+  updateLayerList();
+}
+
+// ─── DRAG & RESIZE EVENTS ─────────────────────────────────────────────────────
+function attachStickerEvents(s) {
+  const el = s.el;
+
+  el.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    if (e.target.classList.contains('handle')) return; // handled separately
+    selectSticker(s);
+    const rect = paper.getBoundingClientRect();
+    dragState = {
+      type: 'move',
+      s,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: s.x,
+      origY: s.y,
+      paperRect: rect
+    };
+    el.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  // Delegate handle events
+  el.addEventListener('pointerdown', e => {
+    const h = e.target.closest('.handle');
+    if (!h) return;
+    e.stopPropagation();
+    selectSticker(s);
+    const dir = h.dataset.dir;
+    const rect = paper.getBoundingClientRect();
+    const cx = s.x + s.w / 2, cy = s.y + s.h / 2; // center in paper coords
+
+    if (dir === 'rot') {
+      dragState = {
+        type: 'rotate',
+        s,
+        cx, cy,
+        startAngle: Math.atan2(
+          (e.clientY / zoom - rect.top / zoom) - cy,
+          (e.clientX / zoom - rect.left / zoom) - cx
+        ),
+        origRot: s.rot
+      };
+    } else {
+      dragState = {
+        type: 'resize',
+        s, dir,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        origX: s.x, origY: s.y,
+        origW: s.w, origH: s.h,
+        aspectRatio: s.w / s.h,
+        paperRect: rect
+      };
+    }
+    h.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+}
+
+document.addEventListener('pointermove', e => {
+  if (!dragState) return;
+  const { type, s } = dragState;
+
+  if (type === 'move') {
+    const dx = (e.clientX - dragState.startX) / zoom;
+    const dy = (e.clientY - dragState.startY) / zoom;
+    let nx = dragState.origX + dx;
+    let ny = dragState.origY + dy;
+
+    // Clamp to paper
+    nx = Math.max(0, Math.min(PW - s.w, nx));
+    ny = Math.max(0, Math.min(PH - s.h, ny));
+
+    // Snap
+    clearSnapLines();
+    if (snapEnabled) {
+      const snapped = snapRect(nx, ny, s.w, s.h, s.id);
+      nx = snapped.x; ny = snapped.y;
+      snapped.lines.forEach(l => drawSnapLine(l.axis, l.pos));
+    }
+
+    s.x = nx; s.y = ny;
+    applyTransform(s);
+  }
+
+  if (type === 'resize') {
+    const dx = (e.clientX - dragState.startClientX) / zoom;
+    const dy = (e.clientY - dragState.startClientY) / zoom;
+    const dir = dragState.dir;
+    const lock = document.getElementById('lock-aspect').checked;
+    const ar = dragState.aspectRatio;
+
+    let nx = dragState.origX, ny = dragState.origY;
+    let nw = dragState.origW, nh = dragState.origH;
+
+    if (dir.includes('e')) { nw = Math.max(10, dragState.origW + dx); }
+    if (dir.includes('s')) { nh = Math.max(10, dragState.origH + dy); }
+    if (dir.includes('w')) { nw = Math.max(10, dragState.origW - dx); nx = dragState.origX + dragState.origW - nw; }
+    if (dir.includes('n')) { nh = Math.max(10, dragState.origH - dy); ny = dragState.origY + dragState.origH - nh; }
+
+    if (lock) {
+      if (dir === 'n' || dir === 's') { nw = nh * ar; }
+      else if (dir === 'e' || dir === 'w') { nh = nw / ar; }
+      else {
+        // corner: use larger delta
+        const scaleX = nw / dragState.origW;
+        const scaleY = nh / dragState.origH;
+        const scale = Math.max(scaleX, scaleY);
+        nw = dragState.origW * scale;
+        nh = dragState.origH * scale;
+        if (dir.includes('w')) nx = dragState.origX + dragState.origW - nw;
+        if (dir.includes('n')) ny = dragState.origY + dragState.origH - nh;
+      }
+    }
+
+    // Clamp
+    nx = Math.max(0, nx);
+    ny = Math.max(0, ny);
+    nw = Math.min(nw, PW - nx);
+    nh = Math.min(nh, PH - ny);
+
+    s.x = nx; s.y = ny; s.w = nw; s.h = nh;
+    applyTransform(s);
+  }
+
+  if (type === 'rotate') {
+    const rect = paper.getBoundingClientRect();
+    const mouseX = (e.clientX - rect.left) / zoom;
+    const mouseY = (e.clientY - rect.top) / zoom;
+    const angle = Math.atan2(mouseY - dragState.cy, mouseX - dragState.cx);
+    let deg = (angle - dragState.startAngle) * (180 / Math.PI) + dragState.origRot;
+
+    // Snap rotation to 15° increments if snap enabled
+    if (snapEnabled) {
+      const snap15 = Math.round(deg / 15) * 15;
+      if (Math.abs(deg - snap15) < 5) deg = snap15;
+    }
+    s.rot = deg;
+    applyTransform(s);
+  }
+});
+
+document.addEventListener('pointerup', () => {
+  dragState = null;
+  clearSnapLines();
+});
+
+// Click on paper to deselect
+paper.addEventListener('pointerdown', e => {
+  if (e.target === paper || e.target === document.getElementById('grid-overlay')) deselectAll();
+});
+
+// ─── PROPERTIES PANEL ─────────────────────────────────────────────────────────
+function updateProps() {
+  if (!selected) return;
+  const s = selected;
+  document.getElementById('prop-x').value = Math.round(s.x / MM_TO_PX);
+  document.getElementById('prop-y').value = Math.round(s.y / MM_TO_PX);
+  document.getElementById('prop-w').value = Math.round(s.w / MM_TO_PX);
+  document.getElementById('prop-h').value = Math.round(s.h / MM_TO_PX);
+  document.getElementById('prop-r').value = Math.round(s.rot);
+}
+
+function applyProp(field, val) {
+  if (!selected) return;
+  const s = selected;
+  const v = parseFloat(val);
+  if (isNaN(v)) return;
+  if (field === 'x') s.x = v * MM_TO_PX;
+  if (field === 'y') s.y = v * MM_TO_PX;
+  if (field === 'w') {
+    if (document.getElementById('lock-aspect').checked) s.h = (v * MM_TO_PX) / (s.w / s.h);
+    s.w = v * MM_TO_PX;
+  }
+  if (field === 'h') {
+    if (document.getElementById('lock-aspect').checked) s.w = (v * MM_TO_PX) * (s.w / s.h);
+    s.h = v * MM_TO_PX;
+  }
+  if (field === 'r') s.rot = v;
+  applyTransform(s);
+}
+
+// ─── LAYER LIST ───────────────────────────────────────────────────────────────
+function updateLayerList() {
+  const list = document.getElementById('layer-list');
+  list.innerHTML = '';
+  [...stickers].reverse().forEach(s => {
+    const item = document.createElement('div');
+    item.className = 'layer-item' + (selected && selected.id === s.id ? ' selected' : '');
+    item.innerHTML = `
+      <img class="layer-thumb" src="${s.src}">
+      <div class="layer-info">
+        <div class="layer-name">${s.name}</div>
+        <div class="layer-size">${Math.round(s.w/MM_TO_PX)}×${Math.round(s.h/MM_TO_PX)} mm</div>
+      </div>
+      <button class="layer-del" title="Delete" onclick="deleteById(${s.id}); event.stopPropagation()">✕</button>
+    `;
+    item.addEventListener('click', () => selectSticker(s));
+    list.appendChild(item);
+  });
+}
+
+// ─── ARRANGE ─────────────────────────────────────────────────────────────────
+function bringForward() {
+  if (!selected) return;
+  selected.zIndex = Math.max(...stickers.map(s => s.zIndex)) + 1;
+  selected.el.style.zIndex = selected.zIndex;
+}
+
+function sendBackward() {
+  if (!selected) return;
+  const minZ = Math.min(...stickers.map(s => s.zIndex));
+  selected.zIndex = minZ - 1;
+  selected.el.style.zIndex = selected.zIndex;
+}
+
+function distributeH() {
+  if (stickers.length < 3) return;
+  const sorted = [...stickers].sort((a, b) => a.x - b.x);
+  const leftmost = sorted[0].x;
+  const rightmost = sorted[sorted.length - 1].x + sorted[sorted.length - 1].w;
+  const totalW = sorted.reduce((s, x) => s + x.w, 0);
+  const gap = (rightmost - leftmost - totalW) / (sorted.length - 1);
+  let cx = leftmost;
+  sorted.forEach(s => { s.x = cx; applyTransform(s); cx += s.w + gap; });
+}
+
+function distributeV() {
+  if (stickers.length < 3) return;
+  const sorted = [...stickers].sort((a, b) => a.y - b.y);
+  const top = sorted[0].y;
+  const bottom = sorted[sorted.length - 1].y + sorted[sorted.length - 1].h;
+  const totalH = sorted.reduce((s, x) => s + x.h, 0);
+  const gap = (bottom - top - totalH) / (sorted.length - 1);
+  let cy = top;
+  sorted.forEach(s => { s.y = cy; applyTransform(s); cy += s.h + gap; });
+}
+
+// ─── EDIT ─────────────────────────────────────────────────────────────────────
+function duplicateSelected() {
+  if (!selected) return;
+  const s = selected;
+  const img = new Image();
+  img.onload = () => addStickerFromSrc(s.src, s.name + ' copy', s.w, s.h);
+  img.src = s.src;
+  // Offset the duplicate
+  const ns = stickers[stickers.length - 1];
+  if (ns) { ns.x = s.x + 10 * MM_TO_PX; ns.y = s.y + 10 * MM_TO_PX; applyTransform(ns); }
+}
+
+function deleteById(id) {
+  const idx = stickers.findIndex(s => s.id === id);
+  if (idx === -1) return;
+  const s = stickers[idx];
+  if (selected && selected.id === id) deselectAll();
+  s.el.remove();
+  stickers.splice(idx, 1);
+  updateDropHint();
+  updateLayerList();
+  checkAllOverlaps();
+  updateStatus();
+}
+
+function deleteSelected() {
+  if (selected) deleteById(selected.id);
+}
+
+function clearAll() {
+  if (!stickers.length) return;
+  if (!confirm('Remove all stickers?')) return;
+  stickers.forEach(s => s.el.remove());
+  stickers = [];
+  selected = null;
+  document.getElementById('props').classList.remove('visible');
+  updateDropHint();
+  updateLayerList();
+  updateStatus();
+}
+
+// ─── STATUS ──────────────────────────────────────────────────────────────────
+function updateStatus() {
+  document.getElementById('status-count').textContent = stickers.length + ' sticker' + (stickers.length !== 1 ? 's' : '');
+  if (selected) {
+    document.getElementById('status-sel').textContent = `${selected.name} — ${Math.round(selected.w/MM_TO_PX)}×${Math.round(selected.h/MM_TO_PX)} mm`;
+  } else {
+    document.getElementById('status-sel').textContent = 'No selection';
+  }
+}
+
+// ─── FILE INPUT ───────────────────────────────────────────────────────────────
+document.getElementById('file-input').addEventListener('change', e => {
+  [...e.target.files].forEach(loadFile);
+  e.target.value = '';
+});
+
+function loadFile(file) {
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => addStickerFromSrc(ev.target.result, file.name.replace(/\.[^.]+$/, ''), img.naturalWidth, img.naturalHeight);
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// Drag & drop onto paper
+paper.addEventListener('dragover', e => { e.preventDefault(); paper.classList.add('drag-over'); });
+paper.addEventListener('dragleave', () => paper.classList.remove('drag-over'));
+paper.addEventListener('drop', e => {
+  e.preventDefault();
+  paper.classList.remove('drag-over');
+  [...e.dataTransfer.files].filter(f => f.type.startsWith('image/')).forEach(loadFile);
+});
+
+// ─── PDF EXPORT ───────────────────────────────────────────────────────────────
+async function exportPDF() {
+  const btn = document.querySelector('button.primary:last-of-type');
+
+  deselectAll();
+  clearSnapLines();
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+
+  // Sort stickers by z-index
+  const sorted = [...stickers].sort((a, b) => a.zIndex - b.zIndex);
+
+  for (const s of sorted) {
+    // Draw image at its mm position and size
+    const xMM = s.x / MM_TO_PX;
+    const yMM = s.y / MM_TO_PX;
+    const wMM = s.w / MM_TO_PX;
+    const hMM = s.h / MM_TO_PX;
+    const cx = xMM + wMM / 2;
+    const cy = yMM + hMM / 2;
+
+    // Get image format
+    const src = s.src;
+    let fmt = 'PNG';
+    if (src.startsWith('data:image/jpeg') || src.startsWith('data:image/jpg')) fmt = 'JPEG';
+    else if (src.startsWith('data:image/webp')) fmt = 'WEBP';
+
+    if (s.rot !== 0) {
+      // jsPDF doesn't natively rotate images — render to offscreen canvas
+      const canvas = document.createElement('canvas');
+      // High res: 300 DPI
+      const scale = 300 / 25.4; // px per mm
+      canvas.width  = Math.ceil(wMM * scale);
+      canvas.height = Math.ceil(hMM * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate(s.rot * Math.PI / 180);
+      const img = new Image();
+      await new Promise(res => { img.onload = res; img.src = src; });
+      ctx.drawImage(img, -canvas.width / 2, -canvas.height / 2, canvas.width, canvas.height);
+      const dataURL = canvas.toDataURL('image/png');
+      doc.addImage(dataURL, 'PNG', xMM, yMM, wMM, hMM);
+    } else {
+      doc.addImage(src, fmt, xMM, yMM, wMM, hMM);
+    }
+  }
+
+  doc.save('stickers-a4.pdf');
+}
+
+// ─── KEYBOARD SHORTCUTS ───────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'Delete' || e.key === 'Backspace') deleteSelected();
+  if (e.key === 'd' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); duplicateSelected(); }
+  if (e.key === 'ArrowLeft'  && selected) { selected.x -= (e.shiftKey ? 10 : 1) * MM_TO_PX; applyTransform(selected); }
+  if (e.key === 'ArrowRight' && selected) { selected.x += (e.shiftKey ? 10 : 1) * MM_TO_PX; applyTransform(selected); }
+  if (e.key === 'ArrowUp'    && selected) { selected.y -= (e.shiftKey ? 10 : 1) * MM_TO_PX; applyTransform(selected); }
+  if (e.key === 'ArrowDown'  && selected) { selected.y += (e.shiftKey ? 10 : 1) * MM_TO_PX; applyTransform(selected); }
+  if (e.key === '=' || e.key === '+') zoomIn();
+  if (e.key === '-') zoomOut();
+  if (e.key === '0') zoomFit();
+  if (e.key === 'Escape') deselectAll();
+});
+
+// Mousewheel zoom
+document.getElementById('canvas-wrap').addEventListener('wheel', e => {
+  if (e.ctrlKey || e.metaKey) {
+    e.preventDefault();
+    setZoom(zoom * (e.deltaY < 0 ? 1.1 : 0.9));
+  }
+}, { passive: false });
+</script>
+</body>
+</html>
